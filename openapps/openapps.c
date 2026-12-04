@@ -110,7 +110,7 @@ void openapps_init(void) {
 #endif
 
 #if OPENWSN_ADCREAD_C
-    adcread_init();
+    // adcread_init();
 #endif
 
 

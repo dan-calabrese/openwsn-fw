@@ -14,8 +14,8 @@
 
 #define NRF_GPIO_PIN_MAP(port, pin) (((port) << 5) | ((pin) & 0x1F))
 
-#define DOF10_SCL_PIN   NRF_GPIO_PIN_MAP(1,0)   // SCL signal pin P1.00
-#define DOF10_SDA_PIN   NRF_GPIO_PIN_MAP(0,24)  // SDA signal pin P0.24
+#define DOF10_SCL_PIN   NRF_GPIO_PIN_MAP(0,5)   // SCL = P0.05 = XIAO D5
+#define DOF10_SDA_PIN   NRF_GPIO_PIN_MAP(0,4)   // SDA = P0.04 = XIAO D4
 #define DOF10_FREQ      0x06400000              // frequency 6400000->400kbps
 
 #define TWIM_INTENSET_STOPPED_POS    1
@@ -25,6 +25,16 @@
 #define TWIM_INTENSET_TXSTARTED_POS  20
 #define TWIM_INTENSET_LASTRX_POS     23
 #define TWIM_INTENSET_LASTTX_POS     24
+
+
+// Bounded wait. The original loops spun forever when no slave ACKed, which
+// hangs the CPU inside a TSCH slot and drops the mote off the network.
+#define I2C_WAIT_TIMEOUT    20000
+#define I2C_WAIT(evt)       do {                                              \
+        uint32_t _to = 0;                                                     \
+        while ((evt) == 0 && NRF_TWIM0->EVENTS_ERROR == 0                     \
+               && ++_to < I2C_WAIT_TIMEOUT);                                  \
+    } while (0)
 
 #define TWI_INT_ENABLED       0
 
@@ -98,6 +108,7 @@ uint32_t i2c_read_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
     // clear events
     NRF_TWIM0->EVENTS_LASTTX    = 0;
     NRF_TWIM0->EVENTS_STOPPED   = 0;
+    NRF_TWIM0->EVENTS_ERROR     = 0;
     
     // set tx buffer
     NRF_TWIM0->TXD.PTR      = (uint32_t)(&tx_buffer[0]);
@@ -106,8 +117,8 @@ uint32_t i2c_read_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
 
     // start to write
     NRF_TWIM0->TASKS_STARTTX  = 1;
-    while( NRF_TWIM0->EVENTS_LASTTX==0);
-    while( NRF_TWIM0->EVENTS_STOPPED==0);
+    I2C_WAIT(NRF_TWIM0->EVENTS_LASTTX);
+    I2C_WAIT(NRF_TWIM0->EVENTS_STOPPED);
     NRF_TWIM0->EVENTS_LASTTX  = 0;
     NRF_TWIM0->EVENTS_STOPPED = 0;
 
@@ -116,6 +127,7 @@ uint32_t i2c_read_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
     // clear events 
     NRF_TWIM0->EVENTS_LASTRX  = 0;
     NRF_TWIM0->EVENTS_STOPPED = 0;
+    NRF_TWIM0->EVENTS_ERROR   = 0;
     
     // set rx buffer
     NRF_TWIM0->RXD.PTR        = (uint32_t)(buffer);
@@ -123,10 +135,11 @@ uint32_t i2c_read_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
 
     // start to read
     NRF_TWIM0->TASKS_STARTRX  = 1;
-    while( NRF_TWIM0->EVENTS_LASTRX==0);
-    while( NRF_TWIM0->EVENTS_STOPPED==0);
+    I2C_WAIT(NRF_TWIM0->EVENTS_LASTRX);
+    I2C_WAIT(NRF_TWIM0->EVENTS_STOPPED);
     NRF_TWIM0->EVENTS_LASTRX  = 0;
     NRF_TWIM0->EVENTS_STOPPED = 0;
+    NRF_TWIM0->EVENTS_ERROR   = 0;
 
     // only for compatible purpose, return value has no meaning.
     return 0xffffffff;
@@ -139,6 +152,7 @@ uint32_t i2c_write_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
     // clear events
     NRF_TWIM0->EVENTS_LASTTX    = 0;
     NRF_TWIM0->EVENTS_STOPPED   = 0;
+    NRF_TWIM0->EVENTS_ERROR     = 0;
     
     // set tx buffer
     NRF_TWIM0->TXD.PTR      = (uint32_t)(&tx_buffer[0]);
@@ -148,8 +162,8 @@ uint32_t i2c_write_bytes(uint8_t address, uint8_t* buffer, uint32_t length) {
 
     // start to write
     NRF_TWIM0->TASKS_STARTTX = 1;
-    while( NRF_TWIM0->EVENTS_LASTTX==0);
-    while( NRF_TWIM0->EVENTS_STOPPED==0);
+    I2C_WAIT(NRF_TWIM0->EVENTS_LASTTX);
+    I2C_WAIT(NRF_TWIM0->EVENTS_STOPPED);
     NRF_TWIM0->EVENTS_LASTTX = 0;
     NRF_TWIM0->EVENTS_STOPPED = 0;
 

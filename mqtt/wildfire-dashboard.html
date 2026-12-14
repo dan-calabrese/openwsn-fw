@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wildfire Sensor Mesh</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e2e5ea;
+    --grid: #eceef2;
+    --text: #15181d;
+    --muted: #6b7280;
+    --accent: #c2410c;
+    --ok: #15803d;
+    --warn: #b45309;
+    --dead: #9ca3af;
+    --shadow: 0 1px 2px rgba(16,20,28,.06), 0 4px 12px rgba(16,20,28,.04);
+    --n0:#d55e00; --n1:#0072b2; --n2:#009e73; --n3:#cc79a7; --n4:#e69f00; --n5:#56b4e9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg:#0e1116; --panel:#161b22; --border:#262c36; --grid:#1f252e;
+      --text:#e6e9ef; --muted:#8b949e; --accent:#fb923c;
+      --ok:#3fb950; --warn:#d29922; --dead:#4b5563;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+      --n0:#fb8b3c; --n1:#4ea8e6; --n2:#35c99b; --n3:#e897c0; --n4:#f0b429; --n5:#7cc7f0;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:#0e1116; --panel:#161b22; --border:#262c36; --grid:#1f252e;
+    --text:#e6e9ef; --muted:#8b949e; --accent:#fb923c;
+    --ok:#3fb950; --warn:#d29922; --dead:#4b5563;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+    --n0:#fb8b3c; --n1:#4ea8e6; --n2:#35c99b; --n3:#e897c0; --n4:#f0b429; --n5:#7cc7f0;
+  }
+  /* Villanova: Signature Blue Pantone 281 #002664, Metallic Gold Pantone 871 #847248 */
+  :root[data-theme="nova"] {
+    --bg:#002664; --panel:#001C4C; --border:#0E3A7E; --grid:#0B3270;
+    --text:#ffffff; --muted:#9FB6D9; --accent:#847248;
+    --ok:#4ec98a; --warn:#e2b659; --dead:#3d558c;
+    --shadow: 0 1px 2px rgba(0,6,24,.55), 0 6px 18px rgba(0,6,24,.4);
+    --n0:#e69f00; --n1:#56b4e9; --n2:#35c99b; --n3:#f0a3c8; --n4:#f5d76e; --n5:#9fd8f5;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; padding: 0 16px 36px;
+  }
+  .wrap { max-width: 1480px; margin: 0 auto; }
+  .mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+
+  /* ---------------- header ---------------- */
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:18px 0 14px; }
+  h1 { font-size:18px; font-weight:650; margin:0; letter-spacing:-.01em; display:flex; align-items:center; gap:9px; }
+  h1 .mark { width:10px; height:10px; border-radius:3px; background:var(--accent); }
+  .spacer { flex:1 1 auto; }
+  .pill {
+    display:inline-flex; align-items:center; gap:7px; font-size:12.5px; font-weight:550;
+    color:var(--muted); border:1px solid var(--border); background:var(--panel);
+    border-radius:999px; padding:5px 11px 5px 9px; white-space:nowrap;
+  }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dead); flex:none; }
+  .dot.live { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .dot.trying { background:var(--warn); }
+  .last { font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+
+  input, select, button {
+    font:inherit; font-size:13.5px; border-radius:8px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text); padding:7px 10px;
+  }
+  input:focus, select:focus { outline:2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:1px; }
+  select { cursor:pointer; padding-right:8px; }
+  button { background:var(--accent); color:#fff; border-color:transparent; font-weight:550; cursor:pointer; padding:8px 13px; }
+  button.ghost { background:transparent; color:var(--muted); border-color:var(--border); }
+  button:hover:not(:disabled) { filter:brightness(1.07); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.on { background:var(--ok); color:#fff; border-color:transparent; }
+  #host { width:168px; }
+
+  /* ---------------- per-node cards ---------------- */
+  .seclabel { display:flex; align-items:baseline; gap:8px; margin:0 0 9px 2px; }
+  .seclabel h2 { font-size:12px; font-weight:650; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0; }
+  .seclabel .more { font-size:11.5px; color:var(--muted); margin-left:auto; }
+  .nodes { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(236px,1fr)); margin-bottom:16px; }
+  .ncard {
+    background:var(--panel); border:1px solid var(--border); border-radius:11px;
+    padding:11px 13px 10px; box-shadow:var(--shadow); cursor:pointer;
+    border-left:3px solid transparent;
+  }
+  .ncard:hover { border-color:color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .ncard.pin { border-left-color:var(--pc); }
+  .ncard.stale { opacity:.55; }
+  .nhead { display:flex; align-items:center; gap:7px; margin-bottom:9px; }
+  .nhead .id { font-family:ui-monospace,Consolas,monospace; font-size:14px; font-weight:650; }
+  .nhead .seen { margin-left:auto; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .nvals { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; }
+  .nv .k { font-size:9.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+  .nv .n { font-size:17px; font-weight:620; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.25; }
+  .nv .n .u { font-size:10.5px; font-weight:500; color:var(--muted); margin-left:2px; }
+  .nflag { font-size:10.5px; color:var(--warn); margin-top:7px; }
+
+  /* ---------------- charts ---------------- */
+  .charts { display:grid; gap:12px; grid-template-columns:1fr; margin-bottom:14px; }
+  @media (min-width:980px){ .charts { grid-template-columns:1fr 1fr; } }
+  .chart { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:13px 15px 8px; box-shadow:var(--shadow); }
+  .ctitle { display:flex; align-items:baseline; gap:8px; margin-bottom:8px; }
+  .ctitle h2 { font-size:12.5px; font-weight:620; margin:0; }
+  .ctitle .unit { font-size:11px; color:var(--muted); }
+  .legend { margin-left:auto; display:flex; gap:9px; flex-wrap:wrap; align-items:center; }
+  .lg { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; color:var(--muted);
+        font-family:ui-monospace,Consolas,monospace; border:0; background:none; padding:0; cursor:pointer; }
+  .lg i { width:9px; height:2.5px; border-radius:2px; display:inline-block; }
+  svg.plot { display:block; width:100%; height:168px; }
+  .ax { font-size:9.5px; fill:var(--muted); font-family:ui-monospace,Consolas,monospace; }
+
+  /* ---------------- table ---------------- */
+  .tablewrap { background:var(--panel); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); overflow:hidden; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:11px 13px; border-bottom:1px solid var(--border); }
+  .chip {
+    font-size:12px; font-weight:550; padding:5px 10px; border-radius:999px;
+    border:1px solid var(--border); background:transparent; color:var(--muted); cursor:pointer;
+  }
+  .chip.sel { background:var(--accent); border-color:transparent; color:#fff; }
+  .count { font-size:12px; color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums; }
+  #search { width:190px; }
+
+  .thead, .trow {
+    display:grid; grid-template-columns: 24px 1.4fr 1fr 1fr 1fr 1.1fr 1fr;
+    gap:8px; padding:0 13px; align-items:center;
+  }
+  .thead {
+    height:32px; border-bottom:1px solid var(--border);
+    font-size:10px; font-weight:650; letter-spacing:.07em; text-transform:uppercase; color:var(--muted);
+    position:sticky; top:0; background:var(--panel); z-index:2;
+  }
+  .thead .s { cursor:pointer; user-select:none; white-space:nowrap; }
+  .thead .s:hover { color:var(--text); }
+  .thead .s .car { opacity:.55; font-size:9px; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .scroller { height:330px; overflow-y:auto; position:relative; }
+  .trow {
+    height:30px; font-size:13px; border-bottom:1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    cursor:pointer; position:absolute; left:0; right:0;
+  }
+  .trow:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  .trow.pin { background:color-mix(in srgb, var(--accent) 11%, transparent); }
+  .trow .id { font-family:ui-monospace,Consolas,monospace; font-weight:600; display:flex; align-items:center; gap:7px; }
+  .sw { width:8px; height:8px; border-radius:2px; flex:none; background:transparent; border:1px solid var(--dead); }
+  .st { width:7px; height:7px; border-radius:50%; }
+  .st.live { background:var(--ok); } .st.stale { background:var(--dead); } .st.nos { background:var(--warn); }
+  .empty { padding:40px 20px; text-align:center; color:var(--muted); font-size:13.5px; }
+
+  .foot { display:flex; gap:12px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .hint { font-size:11.5px; color:var(--muted); }
+  .log { font-family:ui-monospace,Consolas,monospace; font-size:11px; color:var(--muted);
+         white-space:pre-wrap; max-height:76px; overflow-y:auto; flex:1 1 320px; }
+  code { font-family:ui-monospace,Consolas,monospace; font-size:12px;
+         background:var(--bg); border:1px solid var(--border); border-radius:5px; padding:1px 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1><span class="mark"></span>Wildfire Sensor Mesh</h1>
+    <span class="pill"><span class="dot" id="dot"></span><span id="status">offline</span></span>
+    <span class="last" id="last">last packet —</span>
+    <span class="spacer"></span>
+    <input type="text" id="host" value="localhost:9001" spellcheck="false"
+           title="host, host:port/path, or a full ws:// URL" aria-label="Broker address">
+    <button id="go">Connect</button>
+    <button id="pause" class="ghost" disabled>Pause</button>
+    <select id="win" aria-label="Time window">
+      <option value="120">2 min</option>
+      <option value="600" selected>10 min</option>
+      <option value="1800">30 min</option>
+      <option value="3600">1 hour</option>
+    </select>
+    <select id="exp" aria-label="Export" disabled>
+      <option value="" selected>Export…</option>
+      <option value="csv">CSV</option>
+      <option value="json">JSON</option>
+      <option value="txt">TXT</option>
+    </select>
+    <select id="theme" aria-label="Theme">
+      <option value="auto">Theme: Auto</option>
+      <option value="light">Theme: Light</option>
+      <option value="dark">Theme: Dark</option>
+      <option value="nova">Theme: Villanova</option>
+    </select>
+  </header>
+
+  <div class="seclabel">
+    <h2>Nodes</h2>
+    <span class="more" id="cardmore"></span>
+  </div>
+  <div class="nodes" id="nodes"></div>
+
+  <div class="charts">
+    <div class="chart"><div class="ctitle"><h2>Temperature</h2><span class="unit">°C</span><span class="legend" id="lg-t"></span></div><div id="p-t"></div></div>
+    <div class="chart"><div class="ctitle"><h2>Humidity</h2><span class="unit">%RH</span><span class="legend" id="lg-h"></span></div><div id="p-h"></div></div>
+    <div class="chart"><div class="ctitle"><h2>Pressure</h2><span class="unit">hPa</span><span class="legend" id="lg-p"></span></div><div id="p-p"></div></div>
+    <div class="chart"><div class="ctitle"><h2>Gas resistance</h2><span class="unit">Ω</span><span class="legend" id="lg-g"></span></div><div id="p-g"></div></div>
+  </div>
+
+  <div class="tablewrap">
+    <div class="toolbar">
+      <input type="text" id="search" placeholder="Filter nodes…  ( / )" spellcheck="false" aria-label="Filter nodes">
+      <button class="chip sel" data-f="all">All</button>
+      <button class="chip" data-f="live">Live</button>
+      <button class="chip" data-f="stale">Stale</button>
+      <button class="chip" data-f="nos">No sensor</button>
+      <button class="chip" id="clearpins">Clear pins</button>
+      <span class="count" id="count">0 nodes</span>
+    </div>
+    <div class="thead">
+      <span></span>
+      <span class="s" data-k="id">Node <span class="car" data-c="id"></span></span>
+      <span class="s num" data-k="temp">Temp °C <span class="car" data-c="temp"></span></span>
+      <span class="s num" data-k="hum">RH % <span class="car" data-c="hum"></span></span>
+      <span class="s num" data-k="press">hPa <span class="car" data-c="press"></span></span>
+      <span class="s num" data-k="gas">Gas Ω <span class="car" data-c="gas"></span></span>
+      <span class="s num" data-k="at">Last seen <span class="car" data-c="at"></span></span>
+    </div>
+    <div class="scroller" id="scroller"><div id="spacer"></div><div id="rows"></div></div>
+  </div>
+
+  <div class="foot">
+    <span class="hint">Click a node to pin it to the charts, up to 6. With nothing pinned, all nodes are charted.</span>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ===================== config ===================== */
+let TOPIC = "villanova/wildfire/node/+";   // override with ?topic=
+const WS_PORT = 9001;
+const KEEP_PTS = 300;        // samples retained per node
+const STALE_MS = 45000;
+const MAX_PINS = 6;
+const ROW_H = 30;
+
+function wsURL(input){
+  const s = (input || "").trim();
+  if(!s) return null;
+  if(/^wss?:\/\//i.test(s)) return s;
+  const m = s.match(/^([^:/\s]+)(?::(\d+))?(\/.*)?$/);
+  if(!m) return null;
+  return `ws://${m[1]}:${m[2] || WS_PORT}${m[3] || "/"}`;
+}
+
+/* ===================== state ===================== */
+const nodes = new Map();
+const pins = [];                 // ordered node ids, max MAX_PINS
+const record = [];
+let ws = null, pinger = null, wantOpen = false, paused = false;
+let winSec = 600, filter = "all", query = "", sortKey = "id", sortDir = 1;
+let lastPacketAt = 0;
+
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function log(s){
+  const t = new Date().toLocaleTimeString();
+  $("log").textContent = (t + "  " + s + "\n" + $("log").textContent).slice(0, 2600);
+}
+
+/* ===================== MQTT 3.1.1 over WebSocket ===================== */
+function vlen(n){ const o=[]; do{ let b=n%128; n=Math.floor(n/128); if(n>0) b|=128; o.push(b);}while(n>0); return o; }
+function mstr(s){ const b=new TextEncoder().encode(s); return [b.length>>8, b.length&255, ...b]; }
+function pkt(t,f,body){ return new Uint8Array([(t<<4)|f, ...vlen(body.length), ...body]); }
+
+function connect(){
+  teardown(); wantOpen = true;
+  const url = wsURL($("host").value);
+  if(!url){ setStatus("","bad address"); log("could not parse broker address"); return; }
+  setStatus("trying","connecting"); log("connecting to " + url);
+  let sock;
+  try { sock = new WebSocket(url, "mqtt"); }
+  catch(e){ setStatus("","bad address"); log("WebSocket init failed: "+e.message); return; }
+  sock.binaryType = "arraybuffer"; ws = sock;
+  sock.onopen = () => {
+    log("websocket open, sending CONNECT");
+    sock.send(pkt(1,0,[...mstr("MQTT"),4,0x02,0,60,...mstr("dash-"+Math.random().toString(16).slice(2,10))]));
+  };
+  sock.onmessage = (ev) => feed(new Uint8Array(ev.data));
+  sock.onclose = () => {
+    setStatus("","offline"); clearInterval(pinger);
+    if(wantOpen){ log("connection closed, retrying in 3s"); setTimeout(()=>{ if(wantOpen) connect(); },3000); }
+  };
+  sock.onerror = () => log("websocket error — check the broker's websockets listener and port");
+}
+function teardown(){ clearInterval(pinger); if(ws){ try{ws.close();}catch(e){} ws=null; } }
+
+let rx = new Uint8Array(0);
+function feed(chunk){
+  const m = new Uint8Array(rx.length + chunk.length); m.set(rx); m.set(chunk, rx.length); rx = m;
+  for(;;){
+    if(rx.length < 2) return;
+    let mult=1, len=0, i=1, b;
+    do { if(i>=rx.length) return; b=rx[i++]; len += (b&127)*mult; mult*=128; } while(b&128);
+    if(rx.length < i+len) return;
+    const type = rx[0]>>4, flags = rx[0]&15, body = rx.slice(i,i+len);
+    rx = rx.slice(i+len);
+    if(type === 2){
+      if(body[1] === 0){ log("CONNACK ok, subscribing to "+TOPIC); ws.send(pkt(8,2,[0,1,...mstr(TOPIC),0])); }
+      else { setStatus("","refused ("+body[1]+")"); log("broker refused, code "+body[1]); }
+    } else if(type === 9){
+      setStatus("live","live"); log("subscribed");
+      clearInterval(pinger);
+      pinger = setInterval(()=>{ if(ws && ws.readyState===1) ws.send(new Uint8Array([0xC0,0x00])); }, 30000);
+    } else if(type === 3){
+      const tl = (body[0]<<8)|body[1]; let p = 2+tl;
+      const topic = new TextDecoder().decode(body.slice(2,2+tl));
+      if(((flags>>1)&3) > 0) p += 2;
+      ingest(topic, new TextDecoder().decode(body.slice(p)));
+    }
+  }
+}
+function setStatus(cls,text){ $("dot").className = "dot "+cls; $("status").textContent = text; }
+
+/* ===================== data ===================== */
+const num = (v) => (typeof v === "number" && isFinite(v)) ? v : null;
+
+function ingest(topic, raw){
+  let d; try { d = JSON.parse(raw); } catch(e){ return; }
+  const id = String(d.node || topic.split("/").pop());
+  let n = nodes.get(id);
+  if(!n){ n = { id, series: [], seenData:false }; nodes.set(id, n); }
+
+  const now = Date.now();
+  n.temp = num(d.temp_c); n.hum = num(d.humidity_pct);
+  n.press = num(d.pressure_pa); n.gas = num(d.gas_ohm);
+  n.at = now;
+  n.zero = (n.temp === 0 && n.hum === 0 && n.press === 0 && n.gas === 0);
+  if(!n.zero) n.seenData = true;
+
+  if(!paused){
+    n.series.push({ t:now, temp:n.temp, hum:n.hum, press:n.press, gas:n.gas });
+    if(n.series.length > KEEP_PTS) n.series.shift();
+  }
+
+  record.push({ iso:new Date(now).toISOString(), node:id,
+                temp_c:n.temp, humidity_pct:n.hum, pressure_pa:n.press, gas_ohm:n.gas });
+  if(record.length > 200000) record.splice(0, 50000);
+
+  lastPacketAt = now;
+  $("pause").disabled = false; $("exp").disabled = false;
+  scheduleDraw();
+}
+
+/* Render coalescing — at high node counts messages arrive far faster than
+   anyone can read, so repaint at most ~4x/second instead of per message. */
+let drawQueued = false, lastDraw = 0;
+function scheduleDraw(){
+  if(drawQueued) return;
+  drawQueued = true;
+  const wait = Math.max(0, 250 - (performance.now() - lastDraw));
+  setTimeout(() => requestAnimationFrame(() => {
+    drawQueued = false; lastDraw = performance.now(); draw();
+  }), wait);
+}
+
+function statusOf(n){
+  if(Date.now() - n.at > STALE_MS) return "stale";
+  if(n.zero) return "nos";
+  return "live";
+}
+function visibleNodes(){
+  const q = query.toLowerCase();
+  const out = [];
+  for(const n of nodes.values()){
+    if(q && !n.id.toLowerCase().includes(q)) continue;
+    if(filter !== "all" && statusOf(n) !== filter) continue;
+    out.push(n);
+  }
+  const k = sortKey;
+  out.sort((a,b) => {
+    if(k === "id") return a.id.localeCompare(b.id) * sortDir;
+    const av = a[k] ?? -Infinity, bv = b[k] ?? -Infinity;
+    return (av === bv ? a.id.localeCompare(b.id) : (av < bv ? -1 : 1)) * sortDir;
+  });
+  return out;
+}
+
+/* ===================== per-node cards =====================
+   Every node gets its own tile with all four readings. Capped so that a
+   thousand-node fleet cannot put a thousand cards in the DOM; the table
+   below stays authoritative for the full list. */
+const CARD_CAP = 48;
+
+function renderCards(list){
+  const show = list.slice(0, CARD_CAP);
+  $("cardmore").textContent = list.length > CARD_CAP
+    ? `showing ${CARD_CAP} of ${list.length} — filter, or use the table below`
+    : (list.length ? `${list.length} shown` : "");
+
+  if(!show.length){
+    $("nodes").innerHTML = `<div class="empty" style="grid-column:1/-1">No nodes yet. Start <code>mqtt_bridge.py</code> on the root laptop.</div>`;
+    return;
+  }
+
+  $("nodes").innerHTML = show.map(n => {
+    const st = statusOf(n), pi = pins.indexOf(n.id);
+    const pc = pi >= 0 ? css("--n"+(pi%6)) : "transparent";
+    return `<div class="ncard${pi>=0?" pin":""}${st==="stale"?" stale":""}" style="--pc:${pc}" data-node="${n.id}">
+      <div class="nhead">
+        <span class="st ${st}" title="${st}"></span>
+        <span class="id">${n.id}</span>
+        <span class="seen">${ago(n.at)}</span>
+      </div>
+      <div class="nvals">
+        <div class="nv"><div class="k">Temp</div><div class="n">${cell(n.temp,2)}<span class="u">°C</span></div></div>
+        <div class="nv"><div class="k">Humidity</div><div class="n">${cell(n.hum,1)}<span class="u">%RH</span></div></div>
+        <div class="nv"><div class="k">Pressure</div><div class="n">${cell(n.press,1,100)}<span class="u">hPa</span></div></div>
+        <div class="nv"><div class="k">Gas</div><div class="n">${n.gas===null||n.gas===undefined?"—":n.gas.toLocaleString()}<span class="u">Ω</span></div></div>
+      </div>
+      ${n.zero ? `<div class="nflag">no sensor data</div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+/* ===================== charts ===================== */
+const W = 420, H = 168, ML = 54, MR = 8, MT = 10, MB = 20;
+const CONV = { press: v => v/100 };
+function tidy(lo,hi){ if(lo===hi){ const p = Math.abs(lo||1)*0.05 || 1; return [lo-p,hi+p]; }
+                      const p=(hi-lo)*0.12; return [lo-p,hi+p]; }
+function decimals(step){ if(!(step>0)) return 2; return Math.max(0, Math.min(3, Math.ceil(-Math.log10(step))+1)); }
+const fmtN = (v,dp) => v.toFixed(dp);
+
+function plot(hostId, legendId, key, list){
+  const host = $(hostId), leg = $(legendId);
+  const t1 = Date.now(), t0 = t1 - winSec*1000;
+  const cv = CONV[key] || (v => v);
+
+  // Pinned nodes if any; otherwise every node, as long as that stays readable.
+  const chosen = pins.length
+    ? pins.map(id => nodes.get(id)).filter(Boolean)
+    : list.filter(n => !n.zero).slice(0, MAX_PINS);
+
+  const series = chosen.map((n,i) => ({
+    id: n.id, colour: css("--n"+(i%6)),
+    pts: n.series.filter(s => s.t >= t0 && s[key] !== null)
+  })).filter(s => s.pts.length);
+
+  leg.innerHTML = series.map(s =>
+    `<button class="lg" data-node="${s.id}"><i style="background:${s.colour}"></i>${s.id}</button>`).join("");
+
+  if(!series.length){
+    host.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"></svg>`;
+    return;
+  }
+
+  let lo = Infinity, hi = -Infinity;
+  for(const s of series) for(const p of s.pts){ const v = cv(p[key]); if(v<lo) lo=v; if(v>hi) hi=v; }
+  [lo,hi] = tidy(lo,hi);
+  const dp = decimals((hi-lo)/3);
+
+  const X = (t) => ML + ((t - t0)/(t1 - t0)) * (W-ML-MR);
+  const Y = (v) => MT + (1 - (v-lo)/(hi-lo)) * (H-MT-MB);
+  const gridCol = css("--grid"), axCol = css("--muted");
+
+  let out = `<svg class="plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">`;
+  for(let i=0;i<=3;i++){
+    const v = lo + (hi-lo)*(i/3), y = Y(v);
+    out += `<line x1="${ML}" y1="${y.toFixed(1)}" x2="${W-MR}" y2="${y.toFixed(1)}" stroke="${gridCol}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    out += `<text class="ax" x="${ML-6}" y="${(y+3).toFixed(1)}" text-anchor="end" fill="${axCol}">${fmtN(v,dp)}</text>`;
+  }
+  [0,.5,1].forEach(f => {
+    const t = t0 + (t1-t0)*f, x = X(t);
+    const a = f===0 ? "start" : f===1 ? "end" : "middle";
+    out += `<text class="ax" x="${x.toFixed(1)}" y="${H-6}" text-anchor="${a}" fill="${axCol}">${new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</text>`;
+  });
+
+  for(const s of series){
+    const d = s.pts.map((p,i) => (i?"L":"M") + X(p.t).toFixed(2) + " " + Y(cv(p[key])).toFixed(2)).join(" ");
+    out += `<path d="${d}" fill="none" stroke="${s.colour}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+    const L = s.pts[s.pts.length-1];
+    out += `<circle cx="${X(L.t).toFixed(2)}" cy="${Y(cv(L[key])).toFixed(2)}" r="2.6" fill="${s.colour}"/>`;
+  }
+  host.innerHTML = out + `</svg>`;
+}
+
+/* ===================== table (virtualised) ===================== */
+function ago(ms){
+  const s = Math.round((Date.now()-ms)/1000);
+  if(s < 5) return "just now";
+  if(s < 60) return s+"s";
+  const m = Math.floor(s/60);
+  return m < 60 ? m+"m" : Math.floor(m/60)+"h";
+}
+const cell = (v,dp,sc) => (v === null || v === undefined) ? "—" : (v/(sc||1)).toFixed(dp);
+
+let rowsCache = [];
+function renderTable(list){
+  rowsCache = list;
+  $("count").textContent = `${list.length} of ${nodes.size} node${nodes.size===1?"":"s"}`;
+  $("spacer").style.height = (list.length * ROW_H) + "px";
+  // shrink to fit a short list rather than reserving dead space
+  $("scroller").style.height = Math.min(330, Math.max(60, list.length * ROW_H)) + "px";
+  paintRows();
+}
+function paintRows(){
+  const sc = $("scroller");
+  const list = rowsCache;
+  if(!list.length){
+    $("rows").innerHTML = `<div class="empty">No nodes match. Start <code>mqtt_bridge.py</code>, or clear the filter.</div>`;
+    return;
+  }
+  const first = Math.max(0, Math.floor(sc.scrollTop / ROW_H) - 4);
+  const lastI = Math.min(list.length, first + Math.ceil(sc.clientHeight / ROW_H) + 8);
+  let html = "";
+  for(let i = first; i < lastI; i++){
+    const n = list[i], st = statusOf(n), pi = pins.indexOf(n.id);
+    const swatch = pi >= 0
+      ? `<span class="sw" style="background:${css("--n"+(pi%6))};border-color:transparent"></span>`
+      : `<span class="sw"></span>`;
+    html += `<div class="trow${pi>=0?" pin":""}" style="top:${i*ROW_H}px" data-node="${n.id}">
+      <span class="st ${st}" title="${st}"></span>
+      <span class="id">${swatch}${n.id}</span>
+      <span class="num">${cell(n.temp,2)}</span>
+      <span class="num">${cell(n.hum,1)}</span>
+      <span class="num">${cell(n.press,1,100)}</span>
+      <span class="num">${n.gas === null || n.gas === undefined ? "—" : n.gas.toLocaleString()}</span>
+      <span class="num">${ago(n.at)}</span>
+    </div>`;
+  }
+  $("rows").innerHTML = html;
+}
+
+/* ===================== draw ===================== */
+function draw(){
+  const list = visibleNodes();
+  renderCards(list);
+  plot("p-t","lg-t","temp",list);
+  plot("p-h","lg-h","hum",list);
+  plot("p-p","lg-p","press",list);
+  plot("p-g","lg-g","gas",list);
+  renderTable(list);
+  $("last").textContent = lastPacketAt ? "last packet " + new Date(lastPacketAt).toLocaleTimeString() : "last packet —";
+  document.querySelectorAll(".car").forEach(el => {
+    el.textContent = el.dataset.c === sortKey ? (sortDir === 1 ? "▲" : "▼") : "";
+  });
+}
+setInterval(() => { if(nodes.size) draw(); }, 5000);
+
+/* ===================== export ===================== */
+function save(name, mime, text){
+  const u = URL.createObjectURL(new Blob([text], {type:mime}));
+  const a = document.createElement("a"); a.href = u; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(u);
+}
+function exportAs(f){
+  if(!record.length){ log("nothing recorded yet"); return; }
+  const stamp = new Date().toISOString().replace(/[:.]/g,"-");
+  if(f === "csv"){
+    save(`wildfire_mesh_${stamp}.csv`,"text/csv",
+      "timestamp,node,temp_c,humidity_pct,pressure_pa,gas_ohm\n" +
+      record.map(r=>`${r.iso},${r.node},${r.temp_c},${r.humidity_pct},${r.pressure_pa},${r.gas_ohm}`).join("\n"));
+  } else if(f === "json"){
+    save(`wildfire_mesh_${stamp}.json`,"application/json", JSON.stringify(record,null,2));
+  } else {
+    save(`wildfire_mesh_${stamp}.txt`,"text/plain",
+      "TIMESTAMP\tNODE\tTEMP_C\tHUM_PCT\tPRESS_PA\tGAS_OHM\n" +
+      record.map(r=>`${r.iso}\t${r.node}\t${r.temp_c}\t${r.humidity_pct}\t${r.pressure_pa}\t${r.gas_ohm}`).join("\t\n"));
+  }
+  log(`exported ${record.length} rows as ${f.toUpperCase()}`);
+}
+
+/* ===================== controls ===================== */
+function togglePin(id){
+  const i = pins.indexOf(id);
+  if(i >= 0) pins.splice(i,1);
+  else {
+    if(pins.length >= MAX_PINS){ log(`pin limit is ${MAX_PINS} — unpin one first`); return; }
+    pins.push(id);
+  }
+  draw();
+}
+$("scroller").addEventListener("scroll", paintRows, { passive:true });
+$("rows").addEventListener("click", e => {
+  const row = e.target.closest(".trow");
+  if(row) togglePin(row.dataset.node);
+});
+$("nodes").addEventListener("click", e => {
+  const card = e.target.closest(".ncard");
+  if(card) togglePin(card.dataset.node);
+});
+document.addEventListener("click", e => {
+  const chip = e.target.closest(".lg[data-node]");
+  if(chip) togglePin(chip.dataset.node);
+});
+document.querySelectorAll(".thead .s").forEach(el => el.addEventListener("click", () => {
+  const k = el.dataset.k;
+  if(sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k === "id") ? 1 : -1; }
+  draw();
+}));
+document.querySelectorAll(".chip[data-f]").forEach(el => el.addEventListener("click", () => {
+  document.querySelectorAll(".chip[data-f]").forEach(c => c.classList.remove("sel"));
+  el.classList.add("sel"); filter = el.dataset.f; $("scroller").scrollTop = 0; draw();
+}));
+$("clearpins").addEventListener("click", () => { pins.length = 0; draw(); });
+$("search").addEventListener("input", e => { query = e.target.value.trim(); $("scroller").scrollTop = 0; draw(); });
+document.addEventListener("keydown", e => {
+  if(e.key === "/" && document.activeElement !== $("search") && document.activeElement.tagName !== "INPUT"){
+    e.preventDefault(); $("search").focus();
+  }
+  if(e.key === "Escape" && document.activeElement === $("search")){ $("search").value=""; query=""; draw(); $("search").blur(); }
+});
+$("go").addEventListener("click", () => {
+  if(wantOpen){ wantOpen=false; teardown(); setStatus("","offline"); $("go").textContent="Connect"; }
+  else { connect(); $("go").textContent="Disconnect"; }
+});
+$("host").addEventListener("keydown", e => { if(e.key === "Enter") $("go").click(); });
+$("pause").addEventListener("click", () => {
+  paused = !paused;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  $("pause").className = paused ? "on" : "ghost";
+  log(paused ? "charts paused (table still updating)" : "charts resumed");
+});
+$("win").addEventListener("change", e => { winSec = parseInt(e.target.value,10); draw(); });
+$("exp").addEventListener("change", e => { if(e.target.value){ exportAs(e.target.value); e.target.value=""; } });
+$("theme").addEventListener("change", e => {
+  const v = e.target.value;
+  if(v === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", v);
+  draw();
+});
+
+const qs = new URLSearchParams(location.search);
+if(qs.get("host")) $("host").value = qs.get("host").trim();
+if(qs.get("topic")) TOPIC = qs.get("topic").trim();
+
+connect();
+$("go").textContent = "Disconnect";
+draw();
+</script>
+</body>
+</html>
